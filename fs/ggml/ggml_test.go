@@ -270,6 +270,91 @@ func TestKeyValue(t *testing.T) {
 	}
 }
 
+func TestFlashAttention(t *testing.T) {
+	cases := []struct {
+		name            string
+		kv              KV
+		wantDefault     bool // FlashAttention() — should FA default on?
+		wantSupported   bool // SupportsFlashAttention() — can FA work?
+	}{
+		{
+			name: "gemma4 defaults FA on",
+			kv: KV{
+				"general.architecture":           "gemma4",
+				"gemma4.block_count":             uint32(60),
+				"gemma4.attention.head_count":    uint32(32),
+				"gemma4.attention.key_length":    uint32(512),
+				"gemma4.attention.value_length":  uint32(512),
+				"gemma4.embedding_length":        uint32(5376),
+			},
+			wantDefault:   true,
+			wantSupported: true,
+		},
+		{
+			name: "qwen3 defaults FA on",
+			kv: KV{
+				"general.architecture":          "qwen3",
+				"qwen3.block_count":             uint32(32),
+				"qwen3.attention.head_count":    uint32(32),
+				"qwen3.attention.key_length":    uint32(128),
+				"qwen3.attention.value_length":  uint32(128),
+				"qwen3.embedding_length":        uint32(4096),
+			},
+			wantDefault:   true,
+			wantSupported: true,
+		},
+		{
+			name: "gemma2 does not support FA",
+			kv: KV{
+				"general.architecture":          "gemma2",
+				"gemma2.block_count":            uint32(32),
+				"gemma2.attention.head_count":   uint32(16),
+				"gemma2.embedding_length":       uint32(3584),
+			},
+			wantDefault:   false,
+			wantSupported: false,
+		},
+		{
+			name: "unknown arch with matching head counts supports FA",
+			kv: KV{
+				"general.architecture":          "testarch",
+				"testarch.block_count":          uint32(4),
+				"testarch.attention.head_count": uint32(8),
+				"testarch.attention.key_length":   uint32(64),
+				"testarch.attention.value_length": uint32(64),
+				"testarch.embedding_length":     uint32(512),
+			},
+			wantDefault:   false,
+			wantSupported: true,
+		},
+		{
+			name: "mismatched K/V head dims does not support FA",
+			kv: KV{
+				"general.architecture":            "testarch",
+				"testarch.block_count":            uint32(4),
+				"testarch.attention.head_count":   uint32(8),
+				"testarch.attention.key_length":   uint32(128),
+				"testarch.attention.value_length": uint32(64),
+				"testarch.embedding_length":       uint32(1024),
+			},
+			wantDefault:   false,
+			wantSupported: false,
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			f := GGML{model: &gguf{kv: tt.kv}}
+			if got := f.FlashAttention(); got != tt.wantDefault {
+				t.Errorf("FlashAttention() = %v, want %v", got, tt.wantDefault)
+			}
+			if got := f.SupportsFlashAttention(); got != tt.wantSupported {
+				t.Errorf("SupportsFlashAttention() = %v, want %v", got, tt.wantSupported)
+			}
+		})
+	}
+}
+
 func TestHeadCount(t *testing.T) {
 	valuesArray := []int32{1, 5, 3, 4}
 	cases := []struct {
